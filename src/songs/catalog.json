@@ -1,0 +1,159 @@
+[
+  {
+    "version": 1,
+    "title": "Can’t Help Falling in Love",
+    "section": "Verse opening · simplified study",
+    "events": [
+      {
+        "note": "C3",
+        "seconds": 1
+      },
+      {
+        "note": "G3",
+        "seconds": 1
+      },
+      {
+        "note": "C4",
+        "seconds": 2
+      },
+      {
+        "note": "rest",
+        "seconds": 0.5
+      },
+      {
+        "note": "D4",
+        "seconds": 0.5
+      },
+      {
+        "note": "E4",
+        "seconds": 0.5
+      },
+      {
+        "note": "F4",
+        "seconds": 1
+      },
+      {
+        "note": "E4",
+        "seconds": 1
+      },
+      {
+        "note": "D4",
+        "seconds": 2
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "title": "Ode to Joy",
+    "section": "Opening phrase",
+    "events": [
+      {
+        "note": "E4",
+        "seconds": 0.6
+      },
+      {
+        "note": "E4",
+        "seconds": 0.6
+      },
+      {
+        "note": "F4",
+        "seconds": 0.6
+      },
+      {
+        "note": "G4",
+        "seconds": 0.6
+      },
+      {
+        "note": "G4",
+        "seconds": 0.6
+      },
+      {
+        "note": "F4",
+        "seconds": 0.6
+      },
+      {
+        "note": "E4",
+        "seconds": 0.6
+      },
+      {
+        "note": "D4",
+        "seconds": 0.6
+      },
+      {
+        "note": "C4",
+        "seconds": 0.6
+      },
+      {
+        "note": "C4",
+        "seconds": 0.6
+      },
+      {
+        "note": "D4",
+        "seconds": 0.6
+      },
+      {
+        "note": "E4",
+        "seconds": 0.6
+      },
+      {
+        "note": "E4",
+        "seconds": 0.9
+      },
+      {
+        "note": "D4",
+        "seconds": 0.3
+      },
+      {
+        "note": "D4",
+        "seconds": 1.2
+      }
+    ]
+  },
+  {
+    "version": 1,
+    "title": "Frère Jacques",
+    "section": "Opening call and answer",
+    "events": [
+      {
+        "note": "C4",
+        "seconds": 0.65,
+        "syllable": "Frè"
+      },
+      {
+        "note": "D4",
+        "seconds": 0.65,
+        "syllable": "re"
+      },
+      {
+        "note": "E4",
+        "seconds": 0.65,
+        "syllable": "Jac"
+      },
+      {
+        "note": "C4",
+        "seconds": 0.65,
+        "syllable": "ques"
+      },
+      {
+        "note": "C4",
+        "seconds": 0.65,
+        "syllable": "Frè"
+      },
+      {
+        "note": "D4",
+        "seconds": 0.65,
+        "syllable": "re"
+      },
+      {
+        "note": "E4",
+        "seconds": 0.65,
+        "syllable": "Jac"
+      },
+      {
+        "note": "C4",
+        "seconds": 0.65,
+        "syllable": "ques"
+      }
+    ]
+  }
+]
