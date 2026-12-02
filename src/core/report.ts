@@ -9,6 +9,11 @@ import type { WarmupSession } from "./warmups";
 import type { Settings } from "./store";
 
 import type { SongResult } from "../songs/scoring";
+import {
+  skillGroups,
+  coachQuestion,
+  type Activity,
+} from "../musicianship/activity";
 
 function average(values: number[]) {
   return values.length
@@ -25,6 +30,7 @@ export function coachingReport(
   warmups: WarmupSession[] = [],
   sessions: TrainingSession[] = [],
   attempts: Attempt[] = [],
+  musicianship: Activity[] = [],
 ) {
   const rounds = [...rows].sort((a, b) => a.date - b.date);
   const day = 86400000,
@@ -227,6 +233,29 @@ export function coachingReport(
     lines.push(
       "Compare blind first attempts separately from guided retries. Treat comfort and effort as self-report. Avoid inferring register, voice type or health from these measurements.",
     );
+  }
+  if (musicianship.length) {
+    lines.push(
+      "",
+      "## Musicianship",
+      "",
+      musicianship.length +
+        " saved observations. Vocal intervals use nearest-note agreement. Chord-tone targets accept octave equivalents. Cents are measured from the sung note.",
+      ...skillGroups(musicianship).map(
+        (g) => "- " + g.skill + " · " + g.hits + "/" + g.count + " matched.",
+      ),
+    );
+    for (const a of musicianship.slice(0, 20))
+      lines.push(
+        "- " +
+          new Date(a.date).toISOString() +
+          " · " +
+          a.topic +
+          " · " +
+          a.detail +
+          (a.confidence ? " · self-rated " + a.confidence : ""),
+      );
+    lines.push("", coachQuestion);
   }
   return lines.join("\n") + "\n";
 }

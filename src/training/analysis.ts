@@ -138,7 +138,12 @@ export function segmentNotes(
 }
 
 // Edit-distance alignment. A distant substitution is cheaper than deleting and inserting.
-function align(target: number[], sung: number[], shift: number) {
+function align(
+  target: number[],
+  sung: number[],
+  shift: number,
+  octaveIndependent = false,
+) {
   const cells = Array.from(
     { length: target.length + 1 },
     () => new Float64Array(sung.length + 1),
@@ -148,9 +153,11 @@ function align(target: number[], sung: number[], shift: number) {
   for (let j = 1; j <= sung.length; j++) cells[0][j] = j;
   for (let i = 1; i <= target.length; i++)
     for (let j = 1; j <= sung.length; j++) {
-      const match =
-        cells[i - 1][j - 1] +
-        Math.min(1.7, Math.abs(target[i - 1] + shift - sung[j - 1]));
+      const delta = Math.abs(target[i - 1] + shift - sung[j - 1]);
+      const distance = octaveIndependent
+        ? Math.min(delta % 12, 12 - (delta % 12))
+        : delta;
+      const match = cells[i - 1][j - 1] + Math.min(1.7, distance);
       const drop = cells[i - 1][j] + 1,
         extra = cells[i][j - 1] + 1;
       cells[i][j] = Math.min(match, drop, extra);
@@ -178,10 +185,17 @@ export function recallScore(
   const shifts = new Set(
     target.flatMap((n) => sung.map((m) => Math.round(m - n))),
   );
-  let relative = absolute;
+  let relative = absolute,
+    bestShift = 0;
+  const costs = [{ shift: 0, cost: absolute.cost }];
   for (const shift of shifts) {
+    if (shift === 0) continue;
     const candidate = align(target, sung, shift);
-    if (candidate.cost < relative.cost) relative = candidate;
+    costs.push({ shift, cost: candidate.cost });
+    if (candidate.cost < relative.cost) {
+      relative = candidate;
+      bestShift = shift;
+    }
   }
   const length = Math.max(target.length, sung.length);
   const hits = absolute.pairs.filter(
@@ -210,12 +224,91 @@ export function recallScore(
       target.length > 1 && sung.length > 1
         ? Math.round((100 * intervals) / (length - 1))
         : null,
+    comparison: compareAlignment(
+      target,
+      sung,
+      tolerance,
+      relative,
+      bestShift,
+      costs,
+    ),
     pairs: absolute.pairs,
     missed: target.length - absolute.pairs.length,
     extra: sung.length - absolute.pairs.length,
   };
 }
 
+function compareAlignment(
+  target: number[],
+  sung: number[],
+  tolerance: number,
+  relative: ReturnType<typeof align>,
+  bestShift: number,
+  costs: { shift: number; cost: number }[],
+) {
+  const within = (delta: number) => Math.abs(delta) * 100 <= tolerance + 1e-7;
+  const pairs = relative.pairs.map((p) => ({
+    ...p,
+    residualCents: Math.round(
+      (sung[p.sung] - target[p.target] - bestShift) * 100,
+    ),
+  }));
+  const support = relative.pairs.filter((p) =>
+    within(sung[p.sung] - target[p.target] - bestShift),
+  );
+  const alternatives = costs
+    .filter((x) => x.shift !== bestShift && x.cost <= relative.cost + 0.5)
+    .map((x) => x.shift);
+  const denominator = Math.max(target.length, sung.length);
+  const reliable =
+    support.length >= 3 &&
+    support.length / denominator >= 0.65 &&
+    new Set(support.map((p) => target[p.target])).size >= 2 &&
+    !alternatives.length;
+  const folded = align(target, sung, 0, true);
+  let octaveSwitches = 0,
+    contourChanges = 0;
+  const offsets: number[] = [];
+  folded.pairs.forEach((p, i) => {
+    const delta = sung[p.sung] - target[p.target],
+      octave = Math.round(delta / 12);
+    if (!within(delta - 12 * octave)) return;
+    offsets.push(octave);
+    const prev = folded.pairs[i - 1];
+    if (!prev || prev.sung + 1 !== p.sung || prev.target + 1 !== p.target)
+      return;
+    const prior = sung[prev.sung] - target[prev.target],
+      last = Math.round(prior / 12);
+    if (!within(prior - last * 12)) return;
+    if (last !== octave) octaveSwitches++;
+    if (
+      Math.sign(target[p.target] - target[prev.target]) !==
+      Math.sign(Math.round(sung[p.sung]) - Math.round(sung[prev.sung]))
+    )
+      contourChanges++;
+  });
+  return {
+    version: "melody-alignment-v1" as const,
+    offset: reliable ? bestShift : null,
+    evidence: reliable ? "supported" : "limited",
+    support: support.length,
+    observations: sung.length,
+    alternatives,
+    pairs,
+    missing: target.length - pairs.length,
+    extra: sung.length - pairs.length,
+    relativePitchPct: Math.round((100 * support.length) / denominator),
+    pitchClassPct: Math.round((100 * offsets.length) / denominator),
+    octaveSwitches,
+    contourChanges,
+    consistentOctaves:
+      offsets.length >= 3 &&
+      offsets.length / denominator >= 0.65 &&
+      new Set(offsets).size === 1
+        ? offsets[0]
+        : null,
+  };
+}
 export function attackMeasurement(
   obs: PitchObservation[],
   target: number,

@@ -26,6 +26,7 @@ import {
 } from "../songs/scoring";
 
 import { TakePlayback } from "./TakePlayback";
+import { MelodyEvidence } from "./MelodyEvidence";
 import { Tuner } from "./Tuner";
 import { PhraseMap } from "./PhraseMap";
 
@@ -46,17 +47,21 @@ export function SongPlayer({
   s,
   onResult,
   fitOnOpen = false,
+  initialShift,
 }: {
   song: Song;
   back: () => void;
   audio: StudioAudio;
   s: Settings;
   fitOnOpen?: boolean;
+  initialShift?: number;
   onResult: (r: SongResult) => void;
 }) {
   const [clipId, setClipId] = useState<string | null>();
-  const [shift, transpose] = useState(() =>
-    fitOnOpen ? transposeOptions(song, s.low, s.high).best : 0,
+  const [shift, transpose] = useState(
+    () =>
+      initialShift ??
+      (fitOnOpen ? transposeOptions(song, s.low, s.high).best : 0),
   );
   const [run, setRun] = useState<Run | null>(null),
     [pending, setPending] = useState(false),
@@ -248,6 +253,7 @@ export function SongPlayer({
           if (summary && audio.state === "active") {
             const saved = {
               ...summary,
+              melodyComparison: run.scorer.compareMelody(),
               id: crypto.randomUUID(),
               date: Date.now(),
               title: song.title,
@@ -373,6 +379,7 @@ export function SongPlayer({
               </div>
             </div>
           )}
+          <MelodyEvidence value={result?.melodyComparison} />
           {review.type === "guided" && !s.saveAudio && (
             <p>
               Recording is off. You can enable it in Settings to hear your next

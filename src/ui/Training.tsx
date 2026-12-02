@@ -17,6 +17,19 @@ import {
   type TrainingSession,
 } from "../training/session";
 import { ResponseDrill } from "./ResponseDrill";
+import { readActivity } from "../musicianship/activity";
+import { MusicDrill } from "./MusicDrill";
+import { Learn } from "./Musicianship";
+import { UkuleleStudio } from "./UkuleleStudio";
+import { SongWorkshop } from "./SongWorkshop";
+import type { Drill } from "../musicianship/drills";
+const musicDrills: Partial<Record<keyof typeof skills, Drill>> = {
+  intervalListen: "Hear an interval",
+  intervalSing: "Sing an interval",
+  chordTone: "Find a chord tone",
+  chordListen: "Hear a chord",
+  degreeListen: "Hear a scale degree",
+};
 import { Exercise } from "./Exercise";
 import { Songs } from "./Songs";
 import { TakePlayback } from "./TakePlayback";
@@ -45,7 +58,15 @@ export function Training({
   recordSong: (r: SongResult) => void;
 }) {
   const advice = useMemo(
-    () => recommend(rows, sessions, attempts),
+    () =>
+      recommend(
+        rows,
+        sessions,
+        attempts,
+        Date.now(),
+        undefined,
+        readActivity(),
+      ),
     [rows, sessions, attempts],
   );
   const [focus, setFocus] = useState<Focus>(advice.focus),
@@ -54,6 +75,7 @@ export function Training({
   const [session, show] = useState<TrainingSession | null>(
     () => sessions.find((s) => !s.finished) ?? null,
   );
+  const [lesson, setLesson] = useState(0);
   const current = useRef(session),
     lastTick = useRef<number | null>(null);
   const [playing, play] = useState(false),
@@ -345,7 +367,34 @@ export function Training({
       </header>
       {playing ? (
         <div key={session.cursor + "-" + repeat}>
-          {block.skill === "ear" ? (
+          {musicDrills[block.skill] ? (
+            <MusicDrill
+              audio={audio}
+              s={settings}
+              initial={musicDrills[block.skill]}
+              sessionId={session.id}
+              onDone={summary}
+              listeningOnly={session.focus === "Listening only"}
+            />
+          ) : block.skill === "theory" ? (
+            <Learn
+              sessionId={session.id}
+              key={lesson}
+              index={lesson}
+              change={setLesson}
+              audio={audio}
+              s={settings}
+            />
+          ) : block.skill === "uke" ? (
+            <UkuleleStudio sessionId={session.id} audio={audio} s={settings} />
+          ) : block.skill === "arrangement" ? (
+            <SongWorkshop
+              sessionId={session.id}
+              audio={audio}
+              s={settings}
+              onResult={gotSong}
+            />
+          ) : block.skill === "ear" ? (
             <Exercise
               releaseOnLeave
               blind

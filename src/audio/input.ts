@@ -5,6 +5,7 @@ import {
   type ReviewMode,
 } from "./recordings";
 import type { Step } from "../songs/song";
+import { harmonyTracks, type HarmonyEvent } from "./harmony";
 import { PitchDetector } from "pitchy";
 import { median, type PitchObservation } from "../core/music";
 
@@ -73,6 +74,13 @@ export class StudioAudio {
   private token = 0;
   private playId = 0;
   gatedUntil = 0;
+  private referenceWindows: { start: number; end: number }[] = [];
+  canAnalyze(time: number) {
+    return (
+      time >= this.gatedUntil &&
+      !this.referenceWindows.some((w) => time >= w.start && time < w.end)
+    );
+  }
   private emit(o: PitchObservation) {
     this.history.push(o);
     while (this.history.length && this.history[0].time < o.time - 12500)
@@ -140,7 +148,7 @@ export class StudioAudio {
           for (const x of data) energy += x * x;
           const rms = Math.sqrt(energy / data.length);
           const [hz, clarity] =
-            time >= this.gatedUntil && rms >= 0.006
+            this.canAnalyze(time) && rms >= 0.006
               ? detector.findPitch(data, ctx.sampleRate)
               : [0, 0];
           this.emit({
@@ -204,6 +212,7 @@ export class StudioAudio {
     this.onState();
   }
   stopReference() {
+    this.referenceWindows = [];
     // Invalidate a press even if its AudioContext is still resuming.
     this.playId++;
     this.releaseTone?.();
@@ -225,6 +234,29 @@ export class StudioAudio {
     } catch {
       return null;
     }
+  }
+  playHarmony(
+    events: HarmonyEvent[],
+    tuning: number,
+    volume: number,
+    options: {
+      beatSeconds?: number;
+      livePitch?: boolean;
+      plucked?: boolean;
+      quietResponses?: boolean;
+      ended?: () => void;
+    } = {},
+  ) {
+    const { tracks, duration } = harmonyTracks(events, tuning);
+    if (!duration) {
+      this.stopReference();
+      return Promise.resolve(null);
+    }
+    return this.playTrack(tracks[0], volume, duration, {
+      ...options,
+      additionalTracks: tracks.slice(1),
+      headroom: tracks.length,
+    });
   }
   async playPhrase(steps: Step[], volume: number) {
     const end = steps.at(-1)!;
@@ -280,7 +312,15 @@ export class StudioAudio {
       ended,
       beatSeconds,
       livePitch,
+      quietResponses = false,
+      additionalTracks = [],
+      headroom = 1,
+      plucked = false,
     }: {
+      quietResponses?: boolean;
+      additionalTracks?: Step[][];
+      headroom?: number;
+      plucked?: boolean;
       voice?: Clip;
       ended?: () => void;
       beatSeconds?: number;
@@ -292,9 +332,13 @@ export class StudioAudio {
       ctx = this.playbackContext();
     await ctx.resume();
     if (id !== this.playId) return null;
-    const osc = ctx.createOscillator(),
-      envelope = ctx.createGain(),
-      master = ctx.createGain();
+    const master = ctx.createGain();
+    master.connect(ctx.destination);
+    const voices = [steps, ...additionalTracks].map((track) => ({
+      track,
+      osc: ctx.createOscillator(),
+      envelope: ctx.createGain(),
+    }));
     const start = ctx.currentTime + 0.035,
       startMs = performance.now() + 35;
     let recorded: AudioBufferSourceNode | undefined;
@@ -308,33 +352,38 @@ export class StudioAudio {
       recorded.connect(master);
       recorded.start(start);
     }
-    osc.type = "triangle";
-    osc.connect(envelope).connect(master).connect(ctx.destination);
-    envelope.gain.setValueAtTime(0, ctx.currentTime);
-    for (const step of steps) {
-      if (!step.pitch) continue;
-      const t = start + step.startTime,
-        stop = t + step.duration;
-      osc.frequency.setValueAtTime(step.pitch.frequency, t);
-      for (const point of step.contour?.slice(1) ?? []) {
-        osc.frequency.exponentialRampToValueAtTime(
-          step.pitch.frequency * 2 ** ((point.midi - step.pitch.midi) / 12),
-          t + step.duration * point.at,
+    for (const { track, osc, envelope } of voices) {
+      osc.type = "triangle";
+      osc.connect(envelope).connect(master);
+      envelope.gain.setValueAtTime(0, ctx.currentTime);
+      for (const step of track) {
+        if (!step.pitch) continue;
+        const t = start + step.startTime,
+          stop = t + step.duration;
+        osc.frequency.setValueAtTime(step.pitch.frequency, t);
+        for (const point of step.contour?.slice(1) ?? []) {
+          osc.frequency.exponentialRampToValueAtTime(
+            step.pitch.frequency * 2 ** ((point.midi - step.pitch.midi) / 12),
+            t + step.duration * point.at,
+          );
+        }
+        envelope.gain.setValueAtTime(0, t);
+        envelope.gain.linearRampToValueAtTime(
+          (volume * 0.24) / headroom,
+          t + Math.min(0.014, step.duration * 0.15),
+        );
+        const tail = stop - Math.min(0.032, step.duration * 0.32);
+        if (plucked)
+          envelope.gain.linearRampToValueAtTime(
+            (volume * 0.018) / headroom,
+            tail,
+          );
+        else envelope.gain.setValueAtTime((volume * 0.24) / headroom, tail);
+        envelope.gain.linearRampToValueAtTime(
+          0,
+          stop - Math.min(0.009, step.duration * 0.09),
         );
       }
-      envelope.gain.setValueAtTime(0, t);
-      envelope.gain.linearRampToValueAtTime(
-        volume * 0.24,
-        t + Math.min(0.014, step.duration * 0.15),
-      );
-      envelope.gain.setValueAtTime(
-        volume * 0.24,
-        stop - Math.min(0.032, step.duration * 0.32),
-      );
-      envelope.gain.linearRampToValueAtTime(
-        0,
-        stop - Math.min(0.009, step.duration * 0.09),
-      );
     }
     // Use a separate, short percussive tone so clicks can overlap guide notes.
     const click = beatSeconds ? ctx.createOscillator() : undefined;
@@ -355,15 +404,17 @@ export class StudioAudio {
     const release = () => {
       if (ctx.state !== "closed") {
         master.gain.setTargetAtTime(0, ctx.currentTime, 0.005);
-        osc.stop(ctx.currentTime + 0.03);
+        for (const { osc } of voices) osc.stop(ctx.currentTime + 0.03);
         recorded?.stop(ctx.currentTime + 0.03);
         click?.stop(ctx.currentTime + 0.03);
       }
       this.gatedUntil = performance.now() + 330;
     };
-    osc.onended = () => {
-      osc.disconnect();
-      envelope.disconnect();
+    voices[0].osc.onended = () => {
+      for (const { osc, envelope } of voices) {
+        osc.disconnect();
+        envelope.disconnect();
+      }
       master.disconnect();
       recorded?.disconnect();
       click?.disconnect();
@@ -372,9 +423,19 @@ export class StudioAudio {
       if (this.releaseTone === release) this.releaseTone = undefined;
     };
     this.releaseTone = release;
-    this.gatedUntil = livePitch ? startMs : startMs + duration * 1000 + 330;
-    osc.start(start);
-    osc.stop(start + duration);
+    this.gatedUntil =
+      livePitch || quietResponses ? startMs : startMs + duration * 1000 + 330;
+    if (quietResponses)
+      this.referenceWindows = steps
+        .filter((s) => s.pitch)
+        .map((s) => ({
+          start: startMs + 1000 * s.startTime,
+          end: startMs + 1000 * (s.startTime + s.duration) + 330,
+        }));
+    for (const { osc } of voices) {
+      osc.start(start);
+      osc.stop(start + duration);
+    }
     return startMs;
   }
   async play(hz: number, volume: number, sustain = false) {

@@ -1,8 +1,57 @@
+import { practiceFocus, type Activity } from "../musicianship/activity";
 import { median, type PracticeSession } from "../core/music";
 import { save, type Settings } from "../core/store";
 import type { attackMeasurement, recallScore, SungNote } from "./analysis";
 
 export const skills = {
+  intervalListen: {
+    title: "Interval recognition",
+    purpose: "Hear the distance and direction between two notes.",
+    cue: "Listen before choosing your answer.",
+    avoid: "Replay the same round to learn the interval.",
+  },
+  intervalSing: {
+    title: "Interval reproduction",
+    purpose: "Find a target from a starting pitch.",
+    cue: "Listen, imagine the interval and sing.",
+    avoid: "Choose a comfortable pitch range.",
+  },
+  chordTone: {
+    title: "Chord-tone singing",
+    purpose: "Hear a particular voice within a chord.",
+    cue: "Sing the requested chord tone after the chord fades.",
+    avoid: "Use a comfortable octave.",
+  },
+  chordListen: {
+    title: "Chord recognition",
+    purpose: "Compare how chord qualities sound.",
+    cue: "Listen for the sound of the third.",
+    avoid: "You can do this round with your microphone off.",
+  },
+  degreeListen: {
+    title: "Scale-degree listening",
+    purpose: "Identify a note relative to home.",
+    cue: "Listen for the tonic first.",
+    avoid: "You can take as much time as you need.",
+  },
+  theory: {
+    title: "Music theory lesson",
+    purpose: "Connect a sound with its musical meaning.",
+    cue: "Explore the examples and try the check.",
+    avoid: "Return to any lesson when you like.",
+  },
+  uke: {
+    title: "Ukulele application",
+    purpose: "Find playable shapes for a progression.",
+    cue: "Explore a shape and its sounding notes.",
+    avoid: "Play one string at a time when tuning.",
+  },
+  arrangement: {
+    title: "Song arrangement",
+    purpose: "Choose a key and vocal octave for a song.",
+    cue: "Compare placements for a familiar phrase.",
+    avoid: "Choose a comfortable placement.",
+  },
   hum: {
     title: "Gentle hum",
     purpose: "Connect adjacent notes on one easy breath.",
@@ -58,6 +107,13 @@ export const focuses = [
   "Vocal stability",
   "Musical expression",
   "Quiet practice",
+  "Relative pitch",
+  "Harmony",
+  "Musical ear",
+  "Listening only",
+  "Ukulele and singing",
+  "Music theory",
+  "Song arrangement",
 ] as const;
 export type Focus = (typeof focuses)[number];
 const orders: Record<Focus, Skill[]> = {
@@ -68,6 +124,13 @@ const orders: Record<Focus, Skill[]> = {
   "Vocal stability": ["hum", "control", "attack", "control", "melody"],
   "Musical expression": ["hum", "melody", "coord", "song"],
   "Quiet practice": ["hum", "ear", "attack", "melody"],
+  "Relative pitch": ["hum", "intervalListen", "intervalSing", "melody"],
+  Harmony: ["chordListen", "chordTone", "degreeListen", "song"],
+  "Musical ear": ["hum", "intervalListen", "intervalSing", "chordTone", "song"],
+  "Listening only": ["intervalListen", "chordListen", "degreeListen"],
+  "Ukulele and singing": ["hum", "chordTone", "uke"],
+  "Music theory": ["theory", "degreeListen", "chordListen"],
+  "Song arrangement": ["hum", "arrangement", "song"],
 };
 export interface Block {
   skill: Skill;
@@ -104,7 +167,11 @@ export interface Attempt {
   confidence: number;
   target: number[];
   sung: SungNote[];
-  recall: ReturnType<typeof recallScore>;
+  recall:
+    | (Omit<NonNullable<ReturnType<typeof recallScore>>, "comparison"> & {
+        comparison?: NonNullable<ReturnType<typeof recallScore>>["comparison"];
+      })
+    | null;
   attack: ReturnType<typeof attackMeasurement>;
   rhythm: number | null;
   timed: number | null;
@@ -184,6 +251,7 @@ export function recommend(
   attempts: Attempt[],
   now = Date.now(),
   rules = recommendationRules,
+  music: Activity[] = [],
 ): { focus: Focus; reason: string; easy: boolean; offerLevel: boolean } {
   const since = now - rules.days * 86400000;
   const recent = sessions
@@ -210,6 +278,8 @@ export function recommend(
       easy: false,
       offerLevel: false,
     };
+  const musicAdvice = practiceFocus(music, since);
+  if (musicAdvice) return { ...musicAdvice, easy: false, offerLevel: false };
   const goodSessions = new Set(
     recent
       .filter((s) => s.comfort === "Comfortable" && s.effort === "Low")

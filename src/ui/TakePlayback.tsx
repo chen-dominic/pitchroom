@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { readActivity, recordActivity } from "../musicianship/activity";
 import type { StudioAudio } from "../audio/input";
 import {
   clipEvents,
   listClips,
   loadClip,
+  localWav,
   temporaryClip,
   type Clip,
   type ReviewMode,
@@ -130,6 +132,138 @@ export function TakePlayback({
     </section>
   );
 }
+export function PerformanceReview({
+  id,
+  audio,
+  title,
+  sessionId,
+  volume,
+}: {
+  id: string;
+  audio: StudioAudio;
+  title: string;
+  sessionId?: string;
+  volume: number;
+}) {
+  const [url, setUrl] = useState(""),
+    [hasReference, setReference] = useState(false),
+    [loop, repeat] = useState(false),
+    [annotation, edit] = useState(""),
+    [message, msg] = useState(""),
+    [notes, setNotes] = useState(() =>
+      readActivity().filter((a) => a.clip === id && a.position !== undefined),
+    ),
+    media = useRef<HTMLAudioElement>(null);
+  useEffect(() => {
+    let alive = true,
+      u = "";
+    setUrl("");
+    void loadClip(id)
+      .then((c) => {
+        if (alive) {
+          u = URL.createObjectURL(localWav(c));
+          setUrl(u);
+          setReference(c.info.reference.some((s) => s.pitch));
+        }
+      })
+      .catch(() => {
+        if (alive) msg("Recording unavailable for this take.");
+      });
+    return () => {
+      alive = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [id]);
+  useEffect(() => {
+    if (media.current) media.current.volume = Math.max(0, Math.min(volume, 1));
+  }, [volume, url]);
+  function annotate() {
+    const position = media.current?.currentTime ?? 0;
+    const saved = recordActivity({
+      kind: "Sing and play",
+      topic: title,
+      sessionId: sessionId ?? null,
+      assistance: "Exploration",
+      correct: null,
+      clip: id,
+      position,
+      detail: position.toFixed(1) + "s · " + annotation.trim(),
+    });
+    setNotes(
+      readActivity().filter((a) => a.clip === id && a.position !== undefined),
+    );
+    edit("");
+    msg(
+      saved
+        ? "Timestamped observation saved to Progress."
+        : "Observation saved for this visit only.",
+    );
+  }
+  return (
+    <section className="music-panel">
+      <h3>Review your recording</h3>
+      {url && (
+        <>
+          <audio
+            ref={media}
+            aria-label="Performance recording"
+            controls
+            src={url}
+            loop={loop}
+            onPlay={() => audio.stopReference()}
+          />
+          <label>
+            <input
+              type="checkbox"
+              checked={loop}
+              onChange={(e) => repeat(e.target.checked)}
+            />{" "}
+            Loop this take
+          </label>
+          <label>
+            Observation at playback position
+            <input
+              value={annotation}
+              maxLength={500}
+              onChange={(e) => edit(e.target.value)}
+              placeholder="How did the phrase feel?"
+            />
+          </label>
+          <button
+            className="soft"
+            disabled={!annotation.trim()}
+            onClick={annotate}
+          >
+            Save observation
+          </button>
+          {notes.map((a) => (
+            <button
+              key={a.id}
+              className="text-button"
+              onClick={() => {
+                if (media.current) media.current.currentTime = a.position!;
+              }}
+            >
+              {a.detail}
+            </button>
+          ))}
+          {hasReference && (
+            <TakePlayback
+              id={id}
+              audio={audio}
+              volume={volume}
+              onListen={() => media.current?.pause()}
+            />
+          )}
+        </>
+      )}
+      <small role="status">
+        {message || (!url ? "Preparing recording…" : "")}
+      </small>
+    </section>
+  );
+}
+
 export function RecordingHistory({
   audio,
   volume,
@@ -179,9 +313,17 @@ export function RecordingHistory({
               {selected === t.id ? "Close" : "Listen"}
             </button>
           </div>
-          {selected === t.id && (
-            <TakePlayback id={t.id} audio={audio} volume={volume} />
-          )}
+          {selected === t.id &&
+            (t.exercise === "Sing and play" ? (
+              <PerformanceReview
+                id={t.id}
+                title={t.title}
+                audio={audio}
+                volume={volume}
+              />
+            ) : (
+              <TakePlayback id={t.id} audio={audio} volume={volume} />
+            ))}
         </div>
       ))}
       {takes.length > 8 && (

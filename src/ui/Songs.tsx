@@ -19,10 +19,12 @@ export function Songs({
   s,
   onResult,
   fitOnOpen = false,
+  workshop,
 }: {
   audio: StudioAudio;
   s: Settings;
   fitOnOpen?: boolean;
+  workshop?: (id: string) => void;
   onResult: (r: SongResult) => void;
 }) {
   const [entries, setEntries] = useState(readLibrary),
@@ -62,14 +64,21 @@ export function Songs({
   }
   if (selected)
     return (
-      <SongPlayer
-        song={selected.song}
-        audio={audio}
-        s={s}
-        onResult={onResult}
-        fitOnOpen={fitOnOpen}
-        back={back}
-      />
+      <>
+        {workshop && (
+          <button className="text-button" onClick={() => workshop(selected.id)}>
+            Compare arrangements in Song Workshop
+          </button>
+        )}
+        <SongPlayer
+          song={selected.song}
+          audio={audio}
+          s={s}
+          onResult={onResult}
+          fitOnOpen={fitOnOpen}
+          back={back}
+        />
+      </>
     );
   return (
     <section aria-label="Song library">

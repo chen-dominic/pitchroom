@@ -1,0 +1,350 @@
+.music-stack,
+.music-panel {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+.music-stack {
+  align-content: start;
+}
+.music-panel {
+  align-content: start;
+  padding: clamp(18px, 3vw, 30px);
+}
+.music-panel h2,
+.music-panel h3,
+.music-panel p,
+.music-panel .report-actions {
+  margin: 0;
+}
+.music-panel h2,
+.music-intro h2 {
+  font-size: clamp(1.25rem, 2.5vw, 1.65rem);
+  font-weight: 690;
+  letter-spacing: -0.035em;
+}
+.music-panel h3 {
+  font-weight: 670;
+  font-size: 1.06rem;
+}
+.music-panel p,
+.music-intro p {
+  color: var(--muted);
+  line-height: 1.6;
+}
+.music-panel small,
+.music-intro small,
+.music-area small {
+  color: var(--muted);
+}
+.music-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.music-intro {
+  background: var(--lav);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: clamp(20px, 3vw, 32px);
+}
+.music-intro > svg,
+.music-area > svg:first-child {
+  color: var(--purple);
+}
+.music-intro h2 {
+  margin: 4px 0;
+}
+.music-intro p {
+  margin: 0;
+  max-width: 55ch;
+}
+.music-intro .primary {
+  margin-left: auto;
+  flex: none;
+}
+.music-area {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  padding: 24px;
+  color: var(--ink);
+  margin: 0;
+}
+.music-area span {
+  flex: 1;
+}
+.music-area b,
+.music-area small {
+  display: block;
+}
+.music-area b {
+  font-size: 1.15rem;
+  margin-bottom: 4px;
+}
+.music-area > svg:first-child {
+  background: var(--lav);
+  padding: 8px;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.music-back,
+.music-panel > button {
+  justify-self: start;
+}
+.music-back,
+.music-chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.music-fields,
+.music-chips,
+.music-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.music-columns {
+  align-items: center;
+}
+.music-columns > div {
+  flex: 1;
+  min-width: min(100%, 230px);
+}
+.music-columns figure {
+  text-align: center;
+}
+.music-panel label,
+.music-field {
+  display: grid;
+  gap: 5px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.music-panel label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.music-panel select,
+.music-panel input:not([type="checkbox"], [type="range"]),
+.music-panel textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+}
+.music-panel label {
+  min-width: 0;
+}
+.music-panel .report-actions {
+  flex-wrap: wrap;
+}
+.music-panel details {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.music-panel summary {
+  cursor: pointer;
+  color: var(--purple);
+  font-weight: 600;
+}
+.music-panel details[open] > *:not(summary) {
+  margin-top: 12px;
+}
+.chord-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.chord-strip button {
+  border: 1px solid var(--line);
+  background: var(--inset);
+  color: var(--ink);
+  border-radius: 10px;
+  padding: 10px 2px;
+}
+.chord-strip small,
+.chord-strip b {
+  display: block;
+}
+.chord-strip [aria-pressed="true"],
+.music-chips [aria-pressed="true"] {
+  background: var(--lav);
+  outline: 2px solid var(--purple);
+  outline-offset: -2px;
+  color: var(--purple);
+}
+.music-callout {
+  border-left: 3px solid var(--action);
+  padding: 10px 16px;
+  background: var(--inset);
+  border-radius: 4px;
+}
+.music-keys {
+  display: flex;
+  position: relative;
+  height: 106px;
+  isolation: isolate;
+  margin: 12px 0 0;
+  max-width: 550px;
+}
+.music-keys button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  border: 1px solid #989c99;
+  border-radius: 0 0 5px 5px;
+  background: #faf9f5;
+  color: #35323c;
+  flex: 1;
+  min-width: 0;
+  padding: 0 0 5px;
+  font-size: clamp(0.62rem, 1.5vw, 0.8rem);
+  font-weight: 600;
+}
+.music-keys button.accidental {
+  background: #303036;
+  color: white;
+  z-index: 1;
+  height: 64%;
+  flex: 0 0 8%;
+  margin: 0 -4%;
+}
+.music-keys button.selected {
+  background: #d7c8f4;
+  color: #30233d;
+}
+.music-keys button.accidental.selected {
+  background: #655184;
+  color: white;
+}
+.music-keys button.heard {
+  box-shadow: inset 0 -5px #299476;
+}
+.chord-diagram {
+  width: 96px;
+  height: 105px;
+  color: var(--ink);
+}
+.chord-diagram text {
+  fill: currentColor;
+  font: 11px system-ui;
+}
+.fret-scroll,
+.distribution {
+  overflow: auto;
+  max-width: 100%;
+}
+.fretboard {
+  border-collapse: collapse;
+  white-space: nowrap;
+  width: 100%;
+}
+.fretboard th {
+  font-size: 0.76rem;
+  color: var(--muted);
+  padding: 4px;
+}
+.fretboard td {
+  border: 1px solid var(--line);
+}
+.fretboard button {
+  min-width: 48px;
+  width: 100%;
+  padding: 7px 4px;
+  background: var(--inset);
+}
+.fretboard small {
+  display: block;
+  font-size: 0.65rem;
+}
+.fretboard .chord-cell {
+  background: var(--lav);
+  color: var(--purple);
+}
+.music-panel .sheet-editor {
+  min-height: 90px;
+}
+.sheet-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 8px;
+  padding: 12px;
+  background: var(--inset);
+}
+.distribution {
+  display: flex;
+  align-items: end;
+  gap: 7px;
+}
+.distribution > div {
+  display: grid;
+  justify-items: center;
+  min-width: 2rem;
+  font-size: 0.75rem;
+}
+.distribution i {
+  display: block;
+  width: 75%;
+  background: var(--action);
+  border-radius: 4px 4px 0 0;
+}
+@media (max-width: 720px) {
+  .music-grid {
+    grid-template-columns: 1fr;
+  }
+  .music-intro {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .music-intro > div {
+    flex: 1;
+    min-width: 175px;
+  }
+  .music-intro .primary {
+    margin-left: 0;
+  }
+  .music-fields > label {
+    max-width: 100%;
+  }
+  .music-area {
+    padding: 16px;
+  }
+  .chord-strip {
+    gap: 3px;
+  }
+  .music-panel .chord-strip b {
+    font-size: 0.85rem;
+  }
+  .music-fields {
+    align-items: start;
+  }
+  .music-panel {
+    gap: 14px;
+  }
+  .music-columns figure {
+    margin: 0;
+  }
+}
+@media (max-height: 780px) {
+  .sidebar {
+    overflow-y: auto;
+  }
+  .sidebar .local {
+    margin-top: 12px;
+  }
+}

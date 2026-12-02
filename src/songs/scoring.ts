@@ -1,5 +1,6 @@
 import { pitch, type PitchObservation } from "../core/music";
 import type { Step } from "./song";
+import { recallScore, segmentNotes } from "../training/analysis";
 export const RESPONSE_TAIL_SECONDS = 0.25;
 export interface TimingAdjustment {
   scoringVersion: "response-offset-v1";
@@ -23,6 +24,7 @@ export interface SongResult {
   score: number;
   coverage: number;
   notes: NoteScore[];
+  melodyComparison?: NonNullable<ReturnType<typeof recallScore>>["comparison"];
   scoringVersion?: TimingAdjustment["scoringVersion"];
   responseDelayMs?: number;
   rawScore?: number;
@@ -121,6 +123,14 @@ export class SongScorer {
           exactScore: (100 * on) / possible,
         }
       : null;
+  }
+  // Optional retrospective phrase analysis. Timed scoring uses the original bins.
+  compareMelody() {
+    const target = this.steps.flatMap((s) => (s.pitch ? [s.pitch.midi] : []));
+    if (target.length > 64) return undefined;
+    const notes = segmentNotes(this.observations, this.tuning, this.confidence);
+    if (notes.length > 96) return undefined;
+    return recallScore(target, notes, this.tolerance)?.comparison;
   }
   finish() {
     const raw = this.calculate(0);

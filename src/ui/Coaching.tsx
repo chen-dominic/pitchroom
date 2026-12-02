@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { readActivity } from "../musicianship/activity";
 import { type HoldTake, signed } from "../core/holds";
 import { note, type PracticeSession } from "../core/music";
 import { coachingReport } from "../core/report";
@@ -27,6 +28,7 @@ export function Coaching({
 }) {
   const [report, setReport] = useState(""),
     [message, setMessage] = useState("");
+  const musicianship = readActivity();
   function download() {
     const url = URL.createObjectURL(
       new Blob([report], { type: "text/markdown;charset=utf-8" }),
@@ -92,7 +94,8 @@ export function Coaching({
               !songResults.length &&
               !warmups.length &&
               !sessions.length &&
-              !attempts.length
+              !attempts.length &&
+              !musicianship.length
             }
             onClick={() => {
               setReport(
@@ -105,6 +108,7 @@ export function Coaching({
                   warmups,
                   sessions,
                   attempts,
+                  musicianship,
                 ),
               );
               setMessage("");

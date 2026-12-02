@@ -16,6 +16,7 @@ import {
 } from "../training/analysis";
 import { skills, type Attempt, type Skill } from "../training/session";
 import { TakePlayback } from "./TakePlayback";
+import { MelodyEvidence } from "./MelodyEvidence";
 import { PhraseMap } from "./PhraseMap";
 
 import { countIn, countNumber, glides, glideStep } from "../training/voice";
@@ -679,6 +680,9 @@ export function ResponseDrill({
               extra detected notes. Connected repetitions may sound like one
               sustained note to the detector.
             </p>
+          )}
+          {skill === "melody" && (
+            <MelodyEvidence value={latest.recall?.comparison} />
           )}
           {latest.timed !== null && (
             <p>

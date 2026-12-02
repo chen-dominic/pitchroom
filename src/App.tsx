@@ -50,11 +50,19 @@ import {
   type TrainingSession,
 } from "./training/session";
 import { AssessmentLab } from "./ui/AssessmentLab";
+import { Musicianship } from "./ui/Musicianship";
+import { MusicDrill } from "./ui/MusicDrill";
+import { MusicProgress } from "./ui/MusicProgress";
 const pages = [
   {
     name: "Training",
     icon: ListMusic,
     sub: "Listen, sing, and bring what you practice into a song.",
+  },
+  {
+    name: "Musicianship",
+    icon: Headphones,
+    sub: "Explore what you hear, sing and play.",
   },
   {
     name: "Live pitch",
@@ -100,6 +108,7 @@ const pages = [
 const audio = new StudioAudio();
 export default function App() {
   const [page, go] = useState("Training"),
+    [studioSong, setStudioSong] = useState<string>(),
     [labView, setLabView] = useState("hub"),
     [earMode, ear] = useState("Single note"),
     [sessions, setSessions] = useState(readSessions),
@@ -180,6 +189,7 @@ export default function App() {
   }, []);
   function navigate(i: string) {
     menu(false);
+    setStudioSong(undefined);
     setLabView("hub");
     go(i);
     window.scrollTo(0, 0);
@@ -298,6 +308,13 @@ export default function App() {
               record={record}
               recordSong={recordSong}
             />
+          ) : page === "Musicianship" ? (
+            <Musicianship
+              audio={audio}
+              s={s}
+              onResult={recordSong}
+              initialSong={studioSong}
+            />
           ) : page === "Live pitch" ? (
             <>
               <Live
@@ -320,19 +337,23 @@ export default function App() {
             <>
               {page === "Ear training" && (
                 <div className="report-actions ear-modes">
-                  {["Single note", "Melodic imitation"].map((m) => (
-                    <button
-                      className="soft"
-                      key={m}
-                      aria-pressed={earMode === m}
-                      onClick={() => ear(m)}
-                    >
-                      {m}
-                    </button>
-                  ))}
+                  {["Single note", "Melodic imitation", "Musical ear"].map(
+                    (m) => (
+                      <button
+                        className="soft"
+                        key={m}
+                        aria-pressed={earMode === m}
+                        onClick={() => ear(m)}
+                      >
+                        {m}
+                      </button>
+                    ),
+                  )}
                 </div>
               )}
-              {page === "Ear training" && earMode === "Melodic imitation" ? (
+              {page === "Ear training" && earMode === "Musical ear" ? (
+                <MusicDrill audio={audio} s={s} />
+              ) : page === "Ear training" && earMode === "Melodic imitation" ? (
                 <ResponseDrill
                   skill="melody"
                   audio={audio}
@@ -352,7 +373,15 @@ export default function App() {
               )}
             </>
           ) : page === "Songs" ? (
-            <Songs audio={audio} s={s} onResult={recordSong} />
+            <Songs
+              audio={audio}
+              s={s}
+              onResult={recordSong}
+              workshop={(id) => {
+                navigate("Musicianship");
+                setStudioSong(id);
+              }}
+            />
           ) : page === "Warm-ups" ? (
             <Warmups
               audio={audio}
@@ -410,6 +439,7 @@ export default function App() {
                   ))}
                 </div>
               </section>
+              <MusicProgress s={s} />
               <TrainingHistory
                 sessions={sessions}
                 attempts={attempts}
@@ -435,9 +465,13 @@ export default function App() {
           <footer>
             <span>
               {audio.state === "active" ? <Mic /> : <MicOff />}
-              {["Training", "Songs", "Warm-ups", "Vocal range"].includes(
-                page,
-              ) && audio.state === "active" ? (
+              {[
+                "Training",
+                "Musicianship",
+                "Songs",
+                "Warm-ups",
+                "Vocal range",
+              ].includes(page) && audio.state === "active" ? (
                 <button className="text-button" onClick={() => audio.stop()}>
                   Stop microphone
                 </button>
