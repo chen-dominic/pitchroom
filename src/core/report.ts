@@ -1,5 +1,11 @@
 import { note, type PracticeSession } from "./music";
 import { signed, type HoldTake } from "./holds";
+import {
+  skills,
+  type Attempt,
+  type TrainingSession,
+} from "../training/session";
+import type { WarmupSession } from "./warmups";
 import type { Settings } from "./store";
 
 import type { SongResult } from "../songs/scoring";
@@ -16,6 +22,9 @@ export function coachingReport(
   s: Settings,
   now = new Date(),
   songs: SongResult[] = [],
+  warmups: WarmupSession[] = [],
+  sessions: TrainingSession[] = [],
+  attempts: Attempt[] = [],
 ) {
   const rounds = [...rows].sort((a, b) => a.date - b.date);
   const day = 86400000,
@@ -138,7 +147,7 @@ export function coachingReport(
       "",
       "## Song sing-throughs",
       "",
-      "Score is the percentage of scheduled pitched time sung within tolerance. Missing voice earns zero credit. Rests are excluded. Repeated attacks and syllables guide playback; the score measures timed pitch.",
+      "Score is the percentage of scheduled pitched time sung within tolerance. Missing voice earns zero credit. Rests are excluded. Repeated attacks and syllables guide playback; the score measures timed pitch. New timed takes allow one consistent response delay up to 250 ms across the whole phrase. The original score and adjustment are recorded.",
     );
     for (const r of songs) {
       lines.push(
@@ -155,11 +164,69 @@ export function coachingReport(
           "% · Voiced coverage " +
           r.coverage +
           "%",
+        r.scoringVersion
+          ? `Timing ${r.scoringVersion} · response delay ${r.responseDelayMs} ms · original score ${r.rawScore}%`
+          : "Timing strict-v1 (original scoring)",
         r.notes
           .map((n) => n.name + " (" + n.seconds + " s): " + n.score + "%")
           .join(", "),
       );
     }
+  }
+  if (warmups.length) {
+    lines.push(
+      "",
+      "## Vocal warm-up activity",
+      "",
+      "Accuracy is the percentage of scheduled note time the microphone pitch was within tolerance. Coverage is the percentage with a reliable pitch. Count-ins and breaths are excluded. Speaker playback can inflate guided scores. Compare attempts at the same settings and scoring version. New timed takes allow one consistent response delay up to 250 ms.",
+      "",
+    );
+    for (const r of warmups) {
+      const a = r.assessment;
+      const measurement = !a
+        ? "Unscored"
+        : [
+            a.guide ? "Guide on" : "Guide off",
+            a.metronome ? "metronome on" : "metronome off",
+            `A4 ${a.tuning} Hz, ±${a.tolerance} cents, confidence ${a.confidence}`,
+            a.result
+              ? `${a.result.score}% in tune, ${a.result.coverage}% pitch coverage · ${a.result.scoringVersion ?? "strict-v1"} · ${a.result.responseDelayMs ?? 0} ms adjustment${a.result.rawScore === undefined ? "" : ", original score " + a.result.rawScore + "%"}`
+              : "No reliable pitch",
+          ].join(" · ");
+      lines.push(
+        `- ${new Date(r.date).toISOString()} · ${r.name} · ${r.rounds} rounds · ${r.bpm} BPM · ${note(r.low).name}–${note(r.high).name} · ${measurement}`,
+      );
+    }
+  }
+  if (sessions.length || attempts.length) {
+    lines.push("", "## Structured training", "");
+    for (const session of sessions) {
+      lines.push(
+        `- ${new Date(session.date).toISOString()} · ${session.focus} · ${session.finished ? "finished" : "in progress"} · ${Math.round(session.blocks.reduce((n, b) => n + b.elapsed, 0))} active seconds · comfort: ${session.comfort || "unreported"} · effort: ${session.effort || "unreported"}`,
+      );
+      for (const b of session.blocks.filter(
+        (b) => b.elapsed || b.summaries.length,
+      ))
+        lines.push(
+          `  - ${skills[b.skill].title} · ${b.state} · ${b.summaries.join("; ") || "No measured take"}`,
+        );
+    }
+    for (const a of attempts) {
+      lines.push(
+        `- ${new Date(a.date).toISOString()} · ${skills[a.skill].title} · ${a.guided ? "guided" : "blind"} · level ${a.level}, ${a.mode}, A4 ${a.tuning} Hz, ±${a.tolerance} cents, confidence ${a.confidence} · ${a.summary}`,
+      );
+      if (a.recall?.relative != null)
+        lines.push(`  - Relative intervals ${a.recall.relative}%`);
+      if (a.rhythm != null)
+        lines.push(`  - Detectable starts within 150 ms: ${a.rhythm}%`);
+      if (a.attack)
+        lines.push(
+          `  - First stable hold ${a.attack.stableMs ?? "unmeasured"} ms from first reliable pitch. Detector latency and consonants affect this estimate.`,
+        );
+    }
+    lines.push(
+      "Compare blind first attempts separately from guided retries. Treat comfort and effort as self-report. Avoid inferring register, voice type or health from these measurements.",
+    );
   }
   return lines.join("\n") + "\n";
 }

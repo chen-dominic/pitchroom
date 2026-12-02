@@ -1,7 +1,7 @@
 import type { PracticeSession } from "./music";
 export const defaults = {
   low: 48,
-  high: 59,
+  high: 60,
   tuning: 440,
   confidence: 0.93,
   tolerance: 25,
@@ -37,8 +37,8 @@ export function getSettings(): Settings {
     if (typeof raw[key] === typeof defaults[key])
       Object.assign(result, { [key]: raw[key] });
   if (result.high < result.low || result.low < 36 || result.high > 84) {
-    result.low = 48;
-    result.high = 59;
+    result.low = defaults.low;
+    result.high = defaults.high;
   }
   return result;
 }

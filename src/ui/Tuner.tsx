@@ -63,10 +63,42 @@ export function Tuner({
           {paused || (hz ? hz.toFixed(1) + " Hz" : "Waiting for a note")}
         </small>
       </div>
+      <PitchScale cents={cents} />
+      {children}
+    </section>
+  );
+}
+
+export function PitchScale({
+  cents,
+  span = 50,
+  bandCents,
+}: {
+  cents: number | null;
+  span?: number;
+  bandCents?: number;
+}) {
+  return (
+    <>
+      {" "}
       <div className="scale">
-        <div className="sweet" />
+        <div
+          className="sweet"
+          style={
+            bandCents === undefined
+              ? undefined
+              : {
+                  left: 50 - (50 * bandCents) / span + "%",
+                  right: 50 - (50 * bandCents) / span + "%",
+                }
+          }
+        />
         {cents !== null && (
-          <i style={{ left: Math.max(0, Math.min(100, cents + 50)) + "%" }} />
+          <i
+            style={{
+              left: Math.max(0, Math.min(100, 50 + (50 * cents) / span)) + "%",
+            }}
+          />
         )}
       </div>
       <div className="scale-labels">
@@ -74,7 +106,6 @@ export function Tuner({
         <span>{cents === null ? "—" : (cents > 0 ? "+" : "") + cents} ¢</span>
         <span>Sharp ♯</span>
       </div>
-      {children}
-    </section>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { PitchDetector } from "pitchy";
 import {
   frequency,
@@ -35,14 +35,31 @@ describe("equal temperament", () => {
     });
     expect(score(60.3, 60, 25).correct).toBe(false);
   });
-  it("keeps beginner targets in range and supports one-note ranges", () => {
-    for (let i = 0; i < 100; i++) {
-      const n = randomTarget(48, 60, true, 48);
-      expect(n).toBeGreaterThan(48);
-      expect(n).toBeLessThanOrEqual(54);
-    }
-    expect(randomTarget(48, 48, false, 48)).toBe(48);
-  });
+  it.each([
+    { beginner: true, high: 72, expectedHigh: 60 },
+    { beginner: false, high: 72, expectedHigh: 72 },
+    { beginner: true, high: 55, expectedHigh: 55 },
+    { beginner: true, high: 48, expectedHigh: 48 },
+  ])(
+    "offers every eligible semitone for $beginner beginner, high $high",
+    ({ beginner, high, expectedHigh }) => {
+      const low = 48;
+      const count = expectedHigh - low + 1;
+      const random = vi.spyOn(Math, "random");
+      try {
+        for (let i = 0; i < count; i++) {
+          random.mockReturnValue((i + 0.5) / count);
+          expect(randomTarget(low, high, beginner)).toBe(low + i);
+        }
+        random.mockReturnValue(0);
+        expect(randomTarget(low, high, beginner, low)).toBe(
+          count > 1 ? low + 1 : low,
+        );
+      } finally {
+        random.mockRestore();
+      }
+    },
+  );
   it("takes an even-sample median", () => expect(median([5, 1, 3, 7])).toBe(4));
 });
 describe("stable attempts", () => {

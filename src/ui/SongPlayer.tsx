@@ -19,7 +19,11 @@ import {
   type Step,
   type Song,
 } from "../songs/song";
-import { SongScorer, type SongResult } from "../songs/scoring";
+import {
+  SongScorer,
+  RESPONSE_TAIL_SECONDS,
+  type SongResult,
+} from "../songs/scoring";
 
 import { TakePlayback } from "./TakePlayback";
 import { Tuner } from "./Tuner";
@@ -41,15 +45,19 @@ export function SongPlayer({
   audio,
   s,
   onResult,
+  fitOnOpen = false,
 }: {
   song: Song;
   back: () => void;
   audio: StudioAudio;
   s: Settings;
+  fitOnOpen?: boolean;
   onResult: (r: SongResult) => void;
 }) {
   const [clipId, setClipId] = useState<string | null>();
-  const [shift, transpose] = useState(0);
+  const [shift, transpose] = useState(() =>
+    fitOnOpen ? transposeOptions(song, s.low, s.high).best : 0,
+  );
   const [run, setRun] = useState<Run | null>(null),
     [pending, setPending] = useState(false),
     [time, clock] = useState(0);
@@ -196,15 +204,29 @@ export function SongPlayer({
     if (!run) return;
     const take =
       run.type !== "preview" && s.saveAudio
-        ? audio.capture(run.start, run.duration)
+        ? audio.capture(
+            run.start,
+            run.duration + (run.scorer ? RESPONSE_TAIL_SECONDS : 0),
+          )
         : null;
-    const finishRecording = (resultId: string, exercise: string) => {
+    const finishRecording = (
+      resultId: string,
+      exercise: string,
+      responseDelayMs = 0,
+    ) => {
       setClipId(
         s.saveAudio
           ? (take?.finish(
               run.start,
-              run.start + run.duration * 1000,
-              { resultId, title: song.title + " · " + song.section, exercise },
+              run.start +
+                (run.duration + (run.scorer ? RESPONSE_TAIL_SECONDS : 0)) *
+                  1000,
+              {
+                resultId,
+                title: song.title + " · " + song.section,
+                exercise,
+                responseDelayMs,
+              },
               run.steps,
             ) ?? null)
           : undefined,
@@ -220,7 +242,7 @@ export function SongPlayer({
     const tick = (now: number) => {
       if (id !== generation.current) return;
       const elapsed = (now - run.start) / 1000;
-      if (elapsed >= run.duration) {
+      if (elapsed >= run.duration + (run.scorer ? RESPONSE_TAIL_SECONDS : 0)) {
         if (run.scorer) {
           const summary = run.scorer.finish();
           if (summary && audio.state === "active") {
@@ -234,7 +256,11 @@ export function SongPlayer({
               tuning: s.tuning,
               tolerance: s.tolerance,
             };
-            finishRecording(saved.id, "Song sing-through");
+            finishRecording(
+              saved.id,
+              "Song sing-through",
+              saved.responseDelayMs,
+            );
             setReview({ type: "test", result: saved });
             onResult(saved);
           } else
@@ -332,6 +358,17 @@ export function SongPlayer({
                 <p>
                   Voice detected for {result.coverage}% of the phrase’s note
                   time.
+                  {result.scoringVersion && (
+                    <>
+                      {result.responseDelayMs
+                        ? " Allowed " +
+                          result.responseDelayMs +
+                          " ms of response delay (" +
+                          result.rawScore +
+                          "% at original timing)."
+                        : " No response adjustment needed."}
+                    </>
+                  )}
                 </p>
               </div>
             </div>

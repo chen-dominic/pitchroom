@@ -145,6 +145,8 @@ export class StudioAudio {
               : [0, 0];
           this.emit({
             time,
+            rawHz: Number.isFinite(hz) && hz > 0 ? hz : null,
+            rms,
             hz: filter.update(hz, clarity, rms, this.confidence),
             clarity,
           });
@@ -168,6 +170,18 @@ export class StudioAudio {
       this.onState();
       return false;
     }
+  }
+  inputDevice() {
+    return this.stream?.getAudioTracks()[0]?.getSettings().deviceId ?? "";
+  }
+  inputConditions() {
+    const track = this.stream?.getAudioTracks()[0]?.getSettings();
+    return {
+      sampleRateHz: this.input?.sampleRate ?? null,
+      echoCancellation: track?.echoCancellation ?? null,
+      noiseSuppression: track?.noiseSuppression ?? null,
+      autoGainControl: track?.autoGainControl ?? null,
+    };
   }
   stop() {
     this.stopReference();
@@ -216,13 +230,38 @@ export class StudioAudio {
     const end = steps.at(-1)!;
     return this.playTrack(steps, volume, end.startTime + end.duration);
   }
-  review(clip: Clip, mode: ReviewMode, volume: number, ended: () => void) {
+  playWarmup(
+    steps: Step[],
+    duration: number,
+    volume: number,
+    beatSeconds: number,
+    metronome: boolean,
+    livePitch: boolean,
+  ) {
+    return this.playTrack(steps, volume, duration, {
+      beatSeconds: metronome ? beatSeconds : undefined,
+      livePitch,
+    });
+  }
+  review(
+    clip: Clip,
+    mode: ReviewMode,
+    volume: number,
+    ended: () => void,
+    compensate = true,
+  ) {
     const ready = this.playTrack(
-      mode === "voice" ? [] : clip.info.reference,
+      mode === "voice"
+        ? []
+        : clip.info.reference.map((step) => ({
+            ...step,
+            startTime:
+              step.startTime +
+              (compensate ? (clip.info.responseDelayMs ?? 0) / 1000 : 0),
+          })),
       volume * (mode === "together" ? 0.55 : 1),
       clip.info.duration,
-      mode === "reference" ? undefined : clip,
-      ended,
+      { voice: mode === "reference" ? undefined : clip, ended },
     );
     const id = this.playId;
     return {
@@ -236,8 +275,17 @@ export class StudioAudio {
     steps: Step[],
     volume: number,
     duration: number,
-    voice?: Clip,
-    ended?: () => void,
+    {
+      voice,
+      ended,
+      beatSeconds,
+      livePitch,
+    }: {
+      voice?: Clip;
+      ended?: () => void;
+      beatSeconds?: number;
+      livePitch?: boolean;
+    } = {},
   ) {
     this.stopReference();
     const id = this.playId,
@@ -268,6 +316,12 @@ export class StudioAudio {
       const t = start + step.startTime,
         stop = t + step.duration;
       osc.frequency.setValueAtTime(step.pitch.frequency, t);
+      for (const point of step.contour?.slice(1) ?? []) {
+        osc.frequency.exponentialRampToValueAtTime(
+          step.pitch.frequency * 2 ** ((point.midi - step.pitch.midi) / 12),
+          t + step.duration * point.at,
+        );
+      }
       envelope.gain.setValueAtTime(0, t);
       envelope.gain.linearRampToValueAtTime(
         volume * 0.24,
@@ -282,11 +336,28 @@ export class StudioAudio {
         stop - Math.min(0.009, step.duration * 0.09),
       );
     }
+    // Use a separate, short percussive tone so clicks can overlap guide notes.
+    const click = beatSeconds ? ctx.createOscillator() : undefined;
+    const clickGain = click ? ctx.createGain() : undefined;
+    if (click && clickGain && beatSeconds) {
+      click.connect(clickGain).connect(master);
+      clickGain.gain.value = 0;
+      for (let beat = 0; beat < Math.round(duration / beatSeconds); beat++) {
+        const t = start + beat * beatSeconds;
+        click.frequency.setValueAtTime(beat % 4 === 0 ? 1500 : 1050, t);
+        clickGain.gain.setValueAtTime(0, t);
+        clickGain.gain.linearRampToValueAtTime(volume * 0.18, t + 0.002);
+        clickGain.gain.linearRampToValueAtTime(0, t + 0.029);
+      }
+      click.start(start);
+      click.stop(start + duration);
+    }
     const release = () => {
       if (ctx.state !== "closed") {
         master.gain.setTargetAtTime(0, ctx.currentTime, 0.005);
         osc.stop(ctx.currentTime + 0.03);
         recorded?.stop(ctx.currentTime + 0.03);
+        click?.stop(ctx.currentTime + 0.03);
       }
       this.gatedUntil = performance.now() + 330;
     };
@@ -295,11 +366,13 @@ export class StudioAudio {
       envelope.disconnect();
       master.disconnect();
       recorded?.disconnect();
+      click?.disconnect();
+      clickGain?.disconnect();
       ended?.();
       if (this.releaseTone === release) this.releaseTone = undefined;
     };
     this.releaseTone = release;
-    this.gatedUntil = startMs + duration * 1000 + 330;
+    this.gatedUntil = livePitch ? startMs : startMs + duration * 1000 + 330;
     osc.start(start);
     osc.stop(start + duration);
     return startMs;

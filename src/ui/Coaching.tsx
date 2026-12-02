@@ -6,13 +6,21 @@ import { coachingReport } from "../core/report";
 import type { Settings } from "../core/store";
 
 import type { SongResult } from "../songs/scoring";
+import type { WarmupSession } from "../core/warmups";
+import type { Attempt, TrainingSession } from "../training/session";
 export function Coaching({
+  sessions,
+  attempts,
+  warmups,
   songResults,
   rows,
   takes,
   settings,
 }: {
+  sessions: TrainingSession[];
+  attempts: Attempt[];
   songResults: SongResult[];
+  warmups: WarmupSession[];
   rows: PracticeSession[];
   takes: HoldTake[];
   settings: Settings;
@@ -72,16 +80,32 @@ export function Coaching({
         <h2>Coaching report</h2>
         <p>
           Take your pitch history to your own ChatGPT. The report includes
-          exercise results, song sing-throughs, sustained notes, dates, and
-          practice settings. Audio stays on your device.
+          exercise results, warm-ups, song sing-throughs, sustained notes,
+          dates, and practice settings. Audio stays on your device.
         </p>
         <div className="report-actions">
           <button
             className="soft"
-            disabled={!rows.length && !takes.length && !songResults.length}
+            disabled={
+              !rows.length &&
+              !takes.length &&
+              !songResults.length &&
+              !warmups.length &&
+              !sessions.length &&
+              !attempts.length
+            }
             onClick={() => {
               setReport(
-                coachingReport(rows, takes, settings, new Date(), songResults),
+                coachingReport(
+                  rows,
+                  takes,
+                  settings,
+                  new Date(),
+                  songResults,
+                  warmups,
+                  sessions,
+                  attempts,
+                ),
               );
               setMessage("");
             }}

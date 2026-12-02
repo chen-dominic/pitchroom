@@ -1,3 +1,4 @@
+import { note } from "../core/music";
 import type { Step } from "../songs/song";
 export type ReviewMode = "voice" | "reference" | "together";
 export interface TakeInfo {
@@ -8,6 +9,7 @@ export interface TakeInfo {
   date: number;
   duration: number;
   reference: Step[];
+  responseDelayMs?: number;
 }
 export interface Clip {
   info: TakeInfo;
@@ -19,7 +21,10 @@ export interface RecordingWindow {
   finish(
     from: number,
     until: number,
-    details: Pick<TakeInfo, "resultId" | "title" | "exercise">,
+    details: Pick<
+      TakeInfo,
+      "resultId" | "title" | "exercise" | "responseDelayMs"
+    >,
     reference: Step[],
   ): string;
 }
@@ -95,6 +100,51 @@ export async function loadClip(id: string): Promise<Clip> {
   return { info, ...audio };
 }
 export const temporaryClip = (id: string) => fallback.has(id);
+// A short take should replay just the piece of the glide that the singer heard.
+export function alignReference(
+  steps: Step[],
+  trim: number,
+  duration: number,
+): Step[] {
+  return steps.flatMap((step) => {
+    const start = step.startTime - trim,
+      t = Math.max(0, start),
+      end = Math.min(duration, start + step.duration);
+    if (end <= t) return [];
+    const clipped = { ...step, startTime: t, duration: end - t };
+    if (
+      !step.contour ||
+      !step.pitch ||
+      clipped.duration >= step.duration - 1e-9
+    )
+      return [clipped];
+    const points = step.contour;
+    const sample = (at: number) => {
+      const i = points.findIndex((p) => p.at >= at);
+      if (i < 0) return points[points.length - 1].midi;
+      if (i === 0) return points[0].midi;
+      const a = points[i - 1],
+        b = points[i];
+      return a.midi + ((b.midi - a.midi) * (at - a.at)) / (b.at - a.at);
+    };
+    const from = (t - start) / step.duration,
+      until = (end - start) / step.duration,
+      first = sample(from);
+    clipped.contour = [
+      { at: 0, midi: first },
+      ...points
+        .filter((p) => p.at > from && p.at < until)
+        .map((p) => ({ ...p, at: (p.at - from) / (until - from) })),
+      { at: 1, midi: sample(until) },
+    ];
+    clipped.pitch = {
+      ...note(first),
+      midi: first,
+      frequency: step.pitch.frequency * 2 ** ((first - step.pitch.midi) / 12),
+    };
+    return [clipped];
+  });
+}
 export function openWindow(
   ctx: AudioContext,
   source: MediaStreamAudioSourceNode,
@@ -149,14 +199,7 @@ export function openWindow(
           const duration = samples.length / rate,
             trim = (data.from - frame(from)) / rate;
           // The reference starts on the same exercise timeline as the microphone.
-          const aligned = reference.flatMap((step) => {
-            const start = step.startTime - trim,
-              end = Math.min(duration, start + step.duration);
-            const t = Math.max(0, start);
-            return end > t
-              ? [{ ...step, startTime: t, duration: end - t }]
-              : [];
-          });
+          const aligned = alignReference(reference, trim, duration);
           resolve({
             info: { ...details, id, date, duration, reference: aligned },
             samples,

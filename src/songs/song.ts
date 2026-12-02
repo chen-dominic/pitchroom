@@ -8,6 +8,7 @@ export interface Song {
   events: { note: string; seconds: number; syllable?: string }[];
 }
 export interface Step {
+  contour?: { at: number; midi: number }[];
   pitch: MusicalNote | null;
   startTime: number;
   duration: number;

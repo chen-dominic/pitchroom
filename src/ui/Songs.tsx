@@ -18,9 +18,11 @@ export function Songs({
   audio,
   s,
   onResult,
+  fitOnOpen = false,
 }: {
   audio: StudioAudio;
   s: Settings;
+  fitOnOpen?: boolean;
   onResult: (r: SongResult) => void;
 }) {
   const [entries, setEntries] = useState(readLibrary),
@@ -65,6 +67,7 @@ export function Songs({
         audio={audio}
         s={s}
         onResult={onResult}
+        fitOnOpen={fitOnOpen}
         back={back}
       />
     );

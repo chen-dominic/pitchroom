@@ -5,21 +5,47 @@ export function PhraseMap({
   steps,
   duration,
   time,
+  voiceTrace,
 }: {
   steps: Step[];
   duration: number;
   time: number | null;
+  voiceTrace?: { time: number; midi: number }[];
 }) {
+  const pitches = useMemo(
+    () =>
+      steps.flatMap(
+        (s) => s.contour?.map((p) => p.midi) ?? (s.pitch ? [s.pitch.midi] : []),
+      ),
+    [steps],
+  );
+  const voiced = voiceTrace?.map((p) => p.midi) ?? [];
+  const low = Math.min(...pitches, ...voiced),
+    high = Math.max(...pitches, ...voiced),
+    span = Math.max(5, high - low);
+  const center = (low + high) / 2;
   const bars = useMemo(() => {
-    const pitches = steps.flatMap((s) => (s.pitch ? [s.pitch.midi] : []));
-    const low = Math.min(...pitches),
-      high = Math.max(...pitches),
-      span = Math.max(5, high - low);
-    const center = (low + high) / 2;
     return steps.map((s, i) => {
       if (!s.pitch) return null;
       const x = (s.startTime / duration) * 1000,
         width = (s.duration / duration) * 1000;
+      if (s.contour)
+        return (
+          <polyline
+            key={i}
+            points={s.contour
+              .map((p) =>
+                [x + width * p.at, 44 - ((p.midi - center) * 70) / span].join(
+                  ",",
+                ),
+              )
+              .join(" ")}
+            fill="none"
+            stroke="#c4a8ef"
+            strokeWidth="4"
+            vectorEffect="non-scaling-stroke"
+          />
+        );
       return (
         <rect
           key={i}
@@ -32,7 +58,7 @@ export function PhraseMap({
         />
       );
     });
-  }, [steps, duration]);
+  }, [steps, duration, center, span]);
   const x =
     time === null
       ? null
@@ -57,6 +83,17 @@ export function PhraseMap({
         />
       ))}
       {bars}
+      {voiceTrace
+        ?.filter((p) => p.time <= duration)
+        .map((p) => (
+          <circle
+            key={p.time}
+            cx={(1000 * p.time) / duration}
+            cy={Math.min(92, Math.max(4, 44 - ((p.midi - center) * 70) / span))}
+            r="3"
+            fill="#57b794"
+          />
+        ))}
       {x !== null && (
         <line
           x1={x}

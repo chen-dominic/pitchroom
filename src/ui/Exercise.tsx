@@ -11,6 +11,7 @@ import {
 import type { StudioAudio } from "../audio/input";
 import {
   StableHold,
+  targetRangeHigh,
   note,
   pitch,
   randomTarget,
@@ -20,15 +21,18 @@ import {
 import type { Settings } from "../core/store";
 import { TakePlayback } from "./TakePlayback";
 import type { PlayTone } from "./Live";
-type Phase = "idle" | "setup" | "listen" | "held" | "sing" | "result";
+import { countIn, countNumber } from "../training/voice";
+type Phase = "count" | "idle" | "setup" | "listen" | "held" | "sing" | "result";
 export function Exercise({
   blind,
+  releaseOnLeave = false,
   audio,
   s,
   play,
   record,
 }: {
   blind: boolean;
+  releaseOnLeave?: boolean;
   audio: StudioAudio;
   s: Settings;
   play: PlayTone;
@@ -40,6 +44,7 @@ export function Exercise({
     [result, setResult] = useState<PracticeSession | null>(null),
     [progress, meter] = useState(0),
     [delta, feedback] = useState<number | null>(null);
+  const [count, setCount] = useState(3);
   const [clipId, setClipId] = useState<string | null>();
   const seq = useRef(0),
     group = useRef(""),
@@ -48,14 +53,17 @@ export function Exercise({
     firstHold = useRef(new StableHold());
   const timeout = useRef<ReturnType<typeof setTimeout>>(),
     next = useRef<() => void>(() => {});
+  const beginner = blind && difficulty === "Beginner";
+  const openedInput = useRef(false);
   const hint = !blind || !!current.current;
   useEffect(
     () => () => {
       seq.current++;
       clearTimeout(timeout.current);
       audio.stopReference();
+      if (releaseOnLeave && openedInput.current) audio.stop();
     },
-    [audio],
+    [audio, releaseOnLeave],
   );
   async function begin(kind: "new" | "retry" | "replay") {
     clearTimeout(timeout.current);
@@ -68,8 +76,8 @@ export function Exercise({
       n = randomTarget(
         s.low,
         s.high,
-        blind && difficulty === "Beginner",
-        target,
+        beginner,
+        phase === "idle" ? undefined : target,
       );
       current.current = null;
       setResult(null);
@@ -79,6 +87,7 @@ export function Exercise({
     firstHold.current.reset();
     feedback(null);
     meter(0);
+    if (audio.state !== "active") openedInput.current = true;
     if (audio.state !== "active" && !(await audio.start(s.device))) {
       if (seq.current === id) set("idle");
       return;
@@ -91,14 +100,43 @@ export function Exercise({
     if (seq.current !== id || kind === "replay") return;
     set("listen");
     timeout.current = setTimeout(
-      () => set("sing"),
+      () => void cueSinging(id),
       Math.max(0, audio.gatedUntil - performance.now()),
     );
+  }
+  async function cueSinging(id: number) {
+    if (id !== seq.current) return;
+    if (!releaseOnLeave) {
+      set("sing");
+      return;
+    }
+    try {
+      const start = await countIn(audio, s.volume);
+      if (id !== seq.current) return;
+      if (start === null) {
+        set("idle");
+        return;
+      }
+      const tick = () => {
+        if (id !== seq.current) return;
+        const seconds = (start - performance.now()) / 1000;
+        if (seconds <= 0) {
+          set("sing");
+          return;
+        }
+        setCount(countNumber(seconds));
+        set("count");
+        timeout.current = setTimeout(tick, 60);
+      };
+      tick();
+    } catch {
+      if (id === seq.current) set("idle");
+    }
   }
   function stopReplay() {
     seq.current++;
     audio.stopReference();
-    set("sing");
+    void cueSinging(seq.current);
   }
   useEffect(() => {
     if (phase !== "held") return;
@@ -196,7 +234,7 @@ export function Exercise({
     if (
       audio.state !== "requesting" &&
       audio.state !== "active" &&
-      ["listen", "held", "sing", "setup"].includes(phase)
+      ["listen", "held", "sing", "setup", "count"].includes(phase)
     ) {
       seq.current++;
       clearTimeout(timeout.current);
@@ -219,8 +257,8 @@ export function Exercise({
             value={difficulty}
             onChange={(e) => diff(e.target.value)}
           >
-            <option>Beginner</option>
-            <option>Intermediate</option>
+            <option value="Beginner">Beginner · up to one octave</option>
+            <option value="Intermediate">Intermediate · full range</option>
           </select>
         )}
       </div>
@@ -228,16 +266,21 @@ export function Exercise({
         <div className="exercise-icon">
           {phase === "result" && scored?.correct ? <Check /> : <Headphones />}
         </div>
-        <small role="status">
-          {phase === "idle"
-            ? "Ready to practice"
-            : phase === "listen" || phase === "held"
-              ? "Listen to the reference"
-              : phase === "setup"
-                ? "Preparing audio"
-                : phase === "result"
-                  ? "Round complete"
-                  : "Your turn to sing"}
+        <small
+          role="status"
+          className={phase === "count" ? "take-count" : undefined}
+        >
+          {phase === "count"
+            ? "Sing in " + count
+            : phase === "idle"
+              ? "Ready to practice"
+              : phase === "listen" || phase === "held"
+                ? "Listen to the reference"
+                : phase === "setup"
+                  ? "Preparing audio"
+                  : phase === "result"
+                    ? "Round complete"
+                    : "Your turn to sing"}
         </small>
         <h2>
           {phase === "idle"
@@ -278,7 +321,9 @@ export function Exercise({
                   ? "Stop the reference when you’re ready to sing."
                   : phase === "listen"
                     ? "Wait for the tone to finish."
-                    : "Allow microphone access to continue."}
+                    : phase === "count"
+                      ? "Breathe in and imagine the note."
+                      : "Allow microphone access to continue."}
         </p>
         {phase === "sing" && (
           <progress
@@ -326,13 +371,10 @@ export function Exercise({
         <span>
           Range{" "}
           <b>
-            {note(s.low).name} –{" "}
+            {note(s.low, s.tuning, s.flats).name} –{" "}
             {
-              note(
-                blind && difficulty === "Beginner"
-                  ? Math.min(s.high, s.low + 6)
-                  : s.high,
-              ).name
+              note(targetRangeHigh(s.low, s.high, beginner), s.tuning, s.flats)
+                .name
             }
           </b>
         </span>

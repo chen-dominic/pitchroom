@@ -23,7 +23,8 @@ export function TakePlayback({
 }) {
   const [clip, setClip] = useState<Clip | null>(null),
     [error, fail] = useState(""),
-    [mode, select] = useState<ReviewMode | null>(null);
+    [mode, select] = useState<ReviewMode | null>(null),
+    [aligned, setAligned] = useState(true);
   const stop = useRef<(() => void) | undefined>(),
     generation = useRef(0);
   useEffect(() => {
@@ -57,9 +58,15 @@ export function TakePlayback({
     onListen?.();
     select(next);
     fail("");
-    const playback = audio.review(clip, next, volume, () => {
-      if (current === generation.current) select(null);
-    });
+    const playback = audio.review(
+      clip,
+      next,
+      volume,
+      () => {
+        if (current === generation.current) select(null);
+      },
+      aligned,
+    );
     stop.current = playback.stop;
     playback.ready.catch(() => {
       if (current === generation.current) {
@@ -97,6 +104,21 @@ export function TakePlayback({
           </button>
         ))}
       </div>
+      {!!clip?.info.responseDelayMs && (
+        <label className="lab-check">
+          <input
+            type="checkbox"
+            checked={aligned}
+            onChange={(e) => {
+              generation.current++;
+              stop.current?.();
+              select(null);
+              setAligned(e.target.checked);
+            }}
+          />{" "}
+          Align reference with my response ({clip.info.responseDelayMs} ms)
+        </label>
+      )}
       {(error || !clip || temporaryClip(id)) && (
         <small role="status">
           {error ||

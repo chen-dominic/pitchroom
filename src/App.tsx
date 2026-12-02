@@ -1,6 +1,9 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import {
   Activity,
+  AudioLines,
+  ListMusic,
+  Piano,
   ChartNoAxesCombined,
   ChevronRight,
   Ear,
@@ -34,7 +37,25 @@ import { RecordingHistory } from "./ui/TakePlayback";
 import { SongHistory } from "./ui/SongHistory";
 import { readSongResults, storeSongResult } from "./songs/storage";
 import type { SongResult } from "./songs/scoring";
+import { Warmups, WarmupHistory } from "./ui/Warmups";
+import { readWarmups, type WarmupSession } from "./core/warmups";
+import { Training, TrainingHistory } from "./ui/Training";
+import { ResponseDrill } from "./ui/ResponseDrill";
+import {
+  readAttempts,
+  readSessions,
+  saveAttempt,
+  saveSession,
+  type Attempt,
+  type TrainingSession,
+} from "./training/session";
+import { AssessmentLab } from "./ui/AssessmentLab";
 const pages = [
+  {
+    name: "Training",
+    icon: ListMusic,
+    sub: "Listen, sing, and bring what you practice into a song.",
+  },
   {
     name: "Live pitch",
     icon: Activity,
@@ -56,6 +77,16 @@ const pages = [
     sub: "Learn a phrase, find your key, and sing it through.",
   },
   {
+    name: "Warm-ups",
+    icon: Piano,
+    sub: "Follow a piano pattern at your own pace, in your own range.",
+  },
+  {
+    name: "Vocal range",
+    icon: AudioLines,
+    sub: "Find the notes you can sing comfortably today.",
+  },
+  {
     name: "Progress",
     icon: ChartNoAxesCombined,
     sub: "Revisit your sessions and see how your accuracy changes.",
@@ -68,11 +99,16 @@ const pages = [
 ];
 const audio = new StudioAudio();
 export default function App() {
-  const [page, go] = useState(0),
+  const [page, go] = useState("Training"),
+    [labView, setLabView] = useState("hub"),
+    [earMode, ear] = useState("Single note"),
+    [sessions, setSessions] = useState(readSessions),
+    [attempts, setAttempts] = useState(readAttempts),
     [open, menu] = useState(false),
     [s, prefs] = useState(getSettings),
     [rows, setRows] = useState(history),
     [takes, setTakes] = useState(readHolds),
+    [warmups, setWarmups] = useState(readWarmups),
     [songResults, setSongResults] = useState(readSongResults),
     [target, select] = useState(() => Math.min(s.high, s.low + 7)),
     [, refresh] = useState(0),
@@ -110,6 +146,10 @@ export default function App() {
     setTakes((previous) => [take, ...previous]);
     if (!saved) setStorageWarning(true);
   }, []);
+  const recordWarmup = useCallback((r: WarmupSession) => {
+    if (!save("warmup." + r.id, r)) setStorageWarning(true);
+    setWarmups((previous) => [r, ...previous]);
+  }, []);
   const recordSong = useCallback((result: SongResult) => {
     const saved = storeSongResult(result);
     setSongResults((previous) => [result, ...previous]);
@@ -130,8 +170,17 @@ export default function App() {
     },
     [s.tuning, s.volume],
   );
-  function navigate(i: number) {
+  const storeSession = useCallback((v: TrainingSession) => {
+    if (!saveSession(v)) setStorageWarning(true);
+    setSessions((prev) => [v, ...prev.filter((x) => x.id !== v.id)]);
+  }, []);
+  const storeAttempt = useCallback((a: Attempt) => {
+    if (!saveAttempt(a)) setStorageWarning(true);
+    setAttempts((prev) => [a, ...prev]);
+  }, []);
+  function navigate(i: string) {
     menu(false);
+    setLabView("hub");
     go(i);
     window.scrollTo(0, 0);
   }
@@ -161,14 +210,15 @@ export default function App() {
         </div>
         <span className="nav-label">WORKSPACE</span>
         <nav>
-          {pages.map(({ name, icon: Icon }, i) => (
+          {pages.map(({ name, icon: Icon }) => (
             <button
               key={name}
-              aria-current={page === i ? "page" : undefined}
+              aria-current={page === name ? "page" : undefined}
               className={
-                (page === i ? "current " : "") + (i === 5 ? "settings-nav" : "")
+                (page === name ? "current " : "") +
+                (name === "Settings" ? "settings-nav" : "")
               }
-              onClick={() => navigate(i)}
+              onClick={() => navigate(name)}
             >
               <Icon size={19} />
               {name}
@@ -196,27 +246,35 @@ export default function App() {
           </button>
           <span>Studio</span>
           <ChevronRight size={13} />
-          <b>{pages[page].name}</b>
+          <b>{page}</b>
           <div className="tuning">
             <SlidersHorizontal size={14} /> A4 = {s.tuning} Hz
           </div>
         </header>
         <main id="main">
-          {page !== 3 && (
+          {page !== "Songs" && (
             <div className="page-heading">
               <div>
                 <div className="eyebrow">
                   <span />
-                  {page === 0
+                  {page === "Live pitch"
                     ? "PITCH STUDIO"
-                    : page >= 1 && page <= 3
+                    : [
+                          "Training",
+                          "Practice",
+                          "Ear training",
+                          "Songs",
+                          "Warm-ups",
+                        ].includes(page)
                       ? "TRAINING ROOM"
                       : "PERSONAL STUDIO"}
                 </div>
-                <h1>{pages[page].name}</h1>
-                <p>{pages[page].sub}</p>
+                <h1>{page}</h1>
+                <p>{pages.find((p) => p.name === page)?.sub}</p>
               </div>
-              {page <= 3 && <MicButton audio={audio} device={s.device} />}
+              {["Practice", "Live pitch", "Ear training"].includes(page) && (
+                <MicButton audio={audio} device={s.device} />
+              )}
             </div>
           )}
           {(audio.error || warning || storageWarning) && (
@@ -228,7 +286,19 @@ export default function App() {
                   : "")}
             </p>
           )}
-          {page === 0 ? (
+          {page === "Training" ? (
+            <Training
+              audio={audio}
+              s={s}
+              sessions={sessions}
+              attempts={attempts}
+              rows={rows}
+              onSession={storeSession}
+              onAttempt={storeAttempt}
+              record={record}
+              recordSong={recordSong}
+            />
+          ) : page === "Live pitch" ? (
             <>
               <Live
                 audio={audio}
@@ -246,25 +316,113 @@ export default function App() {
                 onTake={recordTake}
               />
             </>
-          ) : page <= 2 ? (
-            <Exercise
-              key={page}
-              blind={page === 2}
+          ) : page === "Practice" || page === "Ear training" ? (
+            <>
+              {page === "Ear training" && (
+                <div className="report-actions ear-modes">
+                  {["Single note", "Melodic imitation"].map((m) => (
+                    <button
+                      className="soft"
+                      key={m}
+                      aria-pressed={earMode === m}
+                      onClick={() => ear(m)}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {page === "Ear training" && earMode === "Melodic imitation" ? (
+                <ResponseDrill
+                  skill="melody"
+                  audio={audio}
+                  s={s}
+                  easy={false}
+                  onSave={storeAttempt}
+                />
+              ) : (
+                <Exercise
+                  key={page}
+                  blind={page === "Ear training"}
+                  audio={audio}
+                  s={s}
+                  play={play}
+                  record={record}
+                />
+              )}
+            </>
+          ) : page === "Songs" ? (
+            <Songs audio={audio} s={s} onResult={recordSong} />
+          ) : page === "Warm-ups" ? (
+            <Warmups
               audio={audio}
               s={s}
-              play={play}
-              record={record}
+              sessions={warmups}
+              onComplete={recordWarmup}
             />
-          ) : page === 3 ? (
-            <Songs audio={audio} s={s} onResult={recordSong} />
-          ) : page === 4 ? (
+          ) : page === "Vocal range" ? (
+            <AssessmentLab
+              audio={audio}
+              s={s}
+              apply={update}
+              startView={labView}
+              transitions={
+                <ResponseDrill
+                  skill="coord"
+                  s={s}
+                  audio={audio}
+                  easy={false}
+                  onSave={storeAttempt}
+                />
+              }
+            />
+          ) : page === "Progress" ? (
             <>
-              {(rows.length > 0 || (!takes.length && !songResults.length)) && (
-                <Progress rows={rows} start={() => navigate(1)} />
+              {(rows.length > 0 ||
+                (!takes.length &&
+                  !songResults.length &&
+                  !warmups.length &&
+                  !sessions.length &&
+                  !attempts.length)) && (
+                <Progress rows={rows} start={() => navigate("Practice")} />
               )}
+              <section className="panel stats">
+                <h2>Vocal assessments</h2>
+                <p>
+                  Review your note-by-note evidence and export a report for your
+                  coach.
+                </p>
+                <div className="report-actions">
+                  {[
+                    ["Vocal profile", "profile"],
+                    ["Coaching export", "export"],
+                  ].map(([label, view]) => (
+                    <button
+                      className="soft"
+                      key={view}
+                      onClick={() => {
+                        navigate("Vocal range");
+                        setLabView(view);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+              <TrainingHistory
+                sessions={sessions}
+                attempts={attempts}
+                audio={audio}
+                s={s}
+              />
+              <WarmupHistory sessions={warmups} s={s} />
               <RecordingHistory audio={audio} volume={s.volume} />
               <SongHistory results={songResults} />
               <Coaching
+                sessions={sessions}
+                attempts={attempts}
+                warmups={warmups}
                 songResults={songResults}
                 rows={rows}
                 takes={takes}
@@ -277,7 +435,9 @@ export default function App() {
           <footer>
             <span>
               {audio.state === "active" ? <Mic /> : <MicOff />}
-              {page === 3 && audio.state === "active" ? (
+              {["Training", "Songs", "Warm-ups", "Vocal range"].includes(
+                page,
+              ) && audio.state === "active" ? (
                 <button className="text-button" onClick={() => audio.stop()}>
                   Stop microphone
                 </button>

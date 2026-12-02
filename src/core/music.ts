@@ -10,6 +10,8 @@ export interface NoteEvent {
   metadata?: Record<string, unknown>;
 }
 export interface PitchObservation {
+  rawHz?: number | null;
+  rms?: number;
   time: number;
   hz: number | null;
   clarity: number;
@@ -57,13 +59,16 @@ export const score = (
   cents: (midi - target) * 100,
   correct: Math.abs(midi - target) * 100 <= tolerance + 1e-8,
 });
+export function targetRangeHigh(low: number, high: number, beginner: boolean) {
+  return beginner ? Math.min(high, low + 12) : high;
+}
 export function randomTarget(
   low: number,
   high: number,
   beginner: boolean,
   previous?: number,
 ) {
-  const top = beginner ? Math.min(high, low + 6) : high;
+  const top = targetRangeHigh(low, high, beginner);
   const notes = Array.from({ length: top - low + 1 }, (_, i) => low + i).filter(
     (n) => top === low || n !== previous,
   );
